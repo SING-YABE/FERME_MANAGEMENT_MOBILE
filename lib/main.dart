@@ -1,4 +1,6 @@
+import 'package:farm_management_app/presentation/providers/batiment_provider.dart';
 import 'package:farm_management_app/presentation/providers/depenses_provider.dart';
+import 'package:farm_management_app/presentation/providers/taches_provider.dart';
 import 'package:farm_management_app/presentation/providers/predictions_provider.dart';
 import 'package:farm_management_app/presentation/providers/ventes_provider.dart';
 import 'package:flutter/material.dart';
@@ -9,12 +11,16 @@ import 'core/theme/app_theme.dart';
 import 'core/routes/app_router.dart';
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/dashboard_provider.dart';
+import 'presentation/providers/animaux_provider.dart';
+import 'presentation/providers/reproductions_provider.dart';
+import 'presentation/providers/sante_provider.dart';
+import 'presentation/providers/alimentation_provider.dart';
+import 'presentation/providers/finance_provider.dart';
+import 'presentation/providers/alertes_provider.dart';
 
 /// Point d'entrée de l'application
 void main() async {
-  // Assure l'initialisation de Flutter
   WidgetsFlutterBinding.ensureInitialized();
-
   runApp(const FarmManagementApp());
 }
 
@@ -28,37 +34,38 @@ class FarmManagementApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        // Provider d'authentification
+        // ── Auth ──────────────────────────────────────────────────────────
         ChangeNotifierProvider(create: (_) => AuthProvider()..initialize()),
 
-        // Provider du dashboard
+        // ── Dashboard ─────────────────────────────────────────────────────
         ChangeNotifierProvider(create: (_) => DashboardProvider()),
-        // Provider des dépenses
+
+        // ── Existants ─────────────────────────────────────────────────────
         ChangeNotifierProvider(create: (_) => DepensesProvider()),
         ChangeNotifierProvider(create: (_) => VentesProvider()),
         ChangeNotifierProvider(create: (_) => PredictionsProvider()),
+
+        // ── Nouveaux modules intégrés ────────────────────────────────────
+        ChangeNotifierProvider(create: (_) => AnimauxProvider()),
+        ChangeNotifierProvider(create: (_) => ReproductionsProvider()),
+        ChangeNotifierProvider(create: (_) => SanteProvider()),
+        ChangeNotifierProvider(create: (_) => AlimentationProvider()),
+        ChangeNotifierProvider(create: (_) => FinanceProvider()),
+        ChangeNotifierProvider(create: (_) => AlertesProvider()),
+        ChangeNotifierProvider(create: (_) => TachesProvider()),
+        ChangeNotifierProvider(create: (_) => BatimentProvider()),
       ],
       child: Consumer<AuthProvider>(
         builder: (context, authProvider, child) {
-          // Création du routeur avec l'état d'authentification
           final router = AppRouter(authProvider).router;
 
           return MaterialApp.router(
-            // Configuration générale
             title: 'Gestion de Ferme',
             debugShowCheckedModeBanner: false,
-
-            // Thème
             theme: AppTheme.lightTheme,
-
-            // Routeur GoRouter
             routerConfig: router,
-
-            // 🌍 Localisation
             locale: const Locale('fr', 'FR'),
             supportedLocales: const [Locale('fr', 'FR'), Locale('en', 'US')],
-
-            // ✅ OBLIGATOIRE pour éviter "No MaterialLocalizations found"
             localizationsDelegates: const [
               GlobalMaterialLocalizations.delegate,
               GlobalWidgetsLocalizations.delegate,

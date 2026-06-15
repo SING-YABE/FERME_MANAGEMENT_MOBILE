@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
@@ -5,8 +6,8 @@ import '../../../core/theme/app_theme.dart';
 
 /// Écran de connexion
 ///
-/// Interface de connexion avec un design inspiré de la ferme
-/// Comprend validation des champs et gestion des erreurs
+/// Interface animée avec logo pulsant, icônes flottantes et anneau tournant.
+/// Aucun package supplémentaire requis — Flutter pur.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -14,16 +15,57 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen>
+    with TickerProviderStateMixin {
+  // ── Formulaire ─────────────────────────────────────────────────────────────
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
 
+  // ── Animations ─────────────────────────────────────────────────────────────
+
+  /// Pulsation du logo (scale 0.93 ↔ 1.0)
+  late AnimationController _pulseCtrl;
+  late Animation<double> _pulseAnim;
+
+  /// Rotation de l'anneau lumineux autour du logo
+  late AnimationController _ringCtrl;
+
+  /// Float des icônes agricoles (cycle 0→1 en boucle)
+  late AnimationController _floatCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _pulseCtrl = AnimationController(
+      duration: const Duration(milliseconds: 1800),
+      vsync: this,
+    )..repeat(reverse: true);
+
+    _pulseAnim = Tween<double>(begin: 0.93, end: 1.0).animate(
+      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
+    );
+
+    _ringCtrl = AnimationController(
+      duration: const Duration(seconds: 5),
+      vsync: this,
+    )..repeat();
+
+    _floatCtrl = AnimationController(
+      duration: const Duration(seconds: 3),
+      vsync: this,
+    )..repeat();
+  }
+
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _pulseCtrl.dispose();
+    _ringCtrl.dispose();
+    _floatCtrl.dispose();
     super.dispose();
   }
 
@@ -78,31 +120,104 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  /// En-tête avec logo et titre
+  /// En-tête animé : logo pulsant, anneau tournant, icônes flottantes
   Widget _buildHeader() {
     return Column(
       children: [
-        // Icône de ferme
-        Container(
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: FarmColors.white,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.1),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: const Icon(
-            Icons.agriculture,
-            size: 80,
-            color: FarmColors.primaryGreen,
+        // Zone animée (logo + particules)
+        SizedBox(
+          height: 200,
+          width: double.infinity,
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_pulseCtrl, _ringCtrl, _floatCtrl]),
+            builder: (_, __) {
+              final t  = _floatCtrl.value;   // 0.0 → 1.0 en boucle (float)
+              final rt = _ringCtrl.value;     // 0.0 → 1.0 en boucle (rotation)
+
+              // Icônes flottantes : [IconData, size, offsetX, offsetY, phase, opacityBase]
+              final floatItems = <_FloatItem>[
+                _FloatItem(Icons.eco,        20, 48,  18,  0.0, 0.55),
+                _FloatItem(Icons.water_drop, 15, -48, 24,  0.4, 0.40),
+                _FloatItem(Icons.grass,      18, 52,  -24, 0.7, 0.50),
+                _FloatItem(Icons.pets,       22, -56, -18, 0.2, 0.40),
+              ];
+
+              return Stack(
+                alignment: Alignment.center,
+                children: [
+                  // ── Icônes agricoles flottantes ──────────────────────────
+                  ...floatItems.map((d) {
+                    final floatX = d.ox + 5  * math.cos((t + d.phase) * 2 * math.pi);
+                    final floatY = d.oy + 10 * math.sin((t + d.phase) * 2 * math.pi);
+                    final opacity = d.opBase *
+                        (0.6 + 0.4 * math.sin((t + d.phase) * 2 * math.pi));
+
+                    return Transform.translate(
+                      offset: Offset(floatX, floatY),
+                      child: Opacity(
+                        opacity: opacity.clamp(0.1, 0.85),
+                        child: Icon(d.icon, color: Colors.white, size: d.size.toDouble()),
+                      ),
+                    );
+                  }),
+
+                  // ── Logo central ─────────────────────────────────────────
+                  ScaleTransition(
+                    scale: _pulseAnim,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Anneau lumineux tournant
+                        Transform.rotate(
+                          angle: rt * 2 * math.pi,
+                          child: Container(
+                            width: 116,
+                            height: 116,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: SweepGradient(
+                                colors: [
+                                  Colors.white.withOpacity(0.0),
+                                  Colors.white.withOpacity(0.45),
+                                  Colors.white.withOpacity(0.0),
+                                  Colors.white.withOpacity(0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Cercle blanc intérieur (fond du logo)
+                        Container(
+                          width: 100,
+                          height: 100,
+                          decoration: BoxDecoration(
+                            color: FarmColors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.15),
+                                blurRadius: 24,
+                                offset: const Offset(0, 10),
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.agriculture,
+                            size: 58,
+                            color: FarmColors.primaryGreen,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
-        const SizedBox(height: 24),
+
+        const SizedBox(height: 16),
+
         // Titre
         Text(
           'Gestion de Ferme',
@@ -303,4 +418,19 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Modèle interne pour les icônes flottantes du login
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _FloatItem {
+  final IconData icon;
+  final int size;
+  final double ox;     // offset X de base
+  final double oy;     // offset Y de base
+  final double phase;  // décalage de phase (0.0 – 1.0) pour varier les mouvements
+  final double opBase; // opacité de base
+
+  const _FloatItem(this.icon, this.size, this.ox, this.oy, this.phase, this.opBase);
 }

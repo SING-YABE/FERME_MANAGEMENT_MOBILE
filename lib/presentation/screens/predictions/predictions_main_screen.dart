@@ -51,7 +51,7 @@ class PredictionsMainScreen extends StatelessWidget {
                     context: context,
                     title: 'Évolution',
                     subtitle: 'Future',
-                    description: 'Tendance sur plusieurs mois',
+                    description: 'Sur plusieurs mois',
                     icon: Icons.trending_up,
                     gradient: const LinearGradient(
                       colors: [FarmColors.skyBlue, Color(0xFF4A90E2)],
@@ -89,7 +89,7 @@ class PredictionsMainScreen extends StatelessWidget {
                     context: context,
                     title: 'Évolution',
                     subtitle: 'Future',
-                    description: 'Tendance sur plusieurs mois',
+                    description: 'Sur plusieurs mois',
                     icon: Icons.trending_up,
                     gradient: const LinearGradient(
                       colors: [Color(0xFFE67E22), Color(0xFFD35400)],

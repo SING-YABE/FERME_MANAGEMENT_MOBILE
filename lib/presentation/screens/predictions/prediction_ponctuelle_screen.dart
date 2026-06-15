@@ -119,7 +119,7 @@ class _PredictionPonctuelleScreenState
             icon: const Icon(Icons.swap_horiz),
             onPressed: () {
               // Navigation vers la prédiction de tendance
-              context.go(AppRouter.predictionTendance);
+              context.go(AppRouter.predictionTend);
             },
             tooltip: 'Basculer vers Évolution',
           ),

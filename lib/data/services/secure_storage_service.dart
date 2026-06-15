@@ -1,84 +1,66 @@
+import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../models/auth_models.dart';
-import '../../core/constants/app_constants.dart';
 
-/// Service de stockage sécurisé
+/// Service de stockage sécurisé.
 ///
-/// Gère le stockage persistant des données sensibles comme les tokens
-/// Utilise flutter_secure_storage pour un chiffrement natif
+/// Stocke la session complète (token + profil + permissions) sous forme JSON chiffré.
+/// Remplace le stockage fragmenté (token/role/username séparés).
 class SecureStorageService {
   final FlutterSecureStorage _storage;
+
+  static const String _sessionKey = 'auth_session';
 
   SecureStorageService({FlutterSecureStorage? storage})
       : _storage = storage ?? const FlutterSecureStorage();
 
-  /// Sauvegarde le token JWT
-  Future<void> saveToken(String token) async {
-    await _storage.write(key: AppConstants.tokenKey, value: token);
+  // ─── Session ──────────────────────────────────────────────────────────────
+
+  /// Sauvegarde la session complète (token + profil)
+  Future<void> saveSession(AuthSession session) async {
+    await _storage.write(key: _sessionKey, value: jsonEncode(session.toJson()));
   }
 
-  /// Récupère le token JWT
-  Future<String?> getToken() async {
-    return await _storage.read(key: AppConstants.tokenKey);
-  }
-
-  /// Sauvegarde le rôle de l'utilisateur
-  Future<void> saveRole(String? role) async {
-    if (role != null) {
-      await _storage.write(key: AppConstants.roleKey, value: role);
+  /// Récupère la session stockée, ou null si absente/corrompue
+  Future<AuthSession?> getSession() async {
+    final raw = await _storage.read(key: _sessionKey);
+    if (raw == null) return null;
+    try {
+      return AuthSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
     }
   }
 
-  /// Récupère le rôle de l'utilisateur
-  Future<String?> getRole() async {
-    return await _storage.read(key: AppConstants.roleKey);
+  /// Supprime la session (logout)
+  Future<void> clearSession() async {
+    await _storage.delete(key: _sessionKey);
   }
 
-  /// Sauvegarde le nom d'utilisateur
-  Future<void> saveUsername(String username) async {
-    await _storage.write(key: AppConstants.usernameKey, value: username);
-  }
+  // ─── Accès rapides ────────────────────────────────────────────────────────
 
-  /// Récupère le nom d'utilisateur
-  Future<String?> getUsername() async {
-    return await _storage.read(key: AppConstants.usernameKey);
-  }
+  Future<String?> getToken() async => (await getSession())?.token;
 
-  /// Sauvegarde toutes les données utilisateur
-  Future<void> saveUserData(LoginResponse response) async {
-    await Future.wait([
-      saveToken(response.token),
-      saveRole(response.role),
-      saveUsername(response.username),
-    ]);
-  }
+  Future<UserProfile?> getProfile() async => (await getSession())?.profile;
 
-  /// Récupère l'utilisateur actuel
-  Future<AuthUser?> getCurrentUser() async {
-    final username = await getUsername();
-    if (username == null) return null;
-
-    final role = await getRole();
-    return AuthUser(username: username, role: role);
-  }
-
-  /// Vérifie si un token existe
   Future<bool> hasToken() async {
     final token = await getToken();
     return token != null && token.isNotEmpty;
   }
 
-  /// Supprime toutes les données utilisateur
-  Future<void> clearUserData() async {
-    await Future.wait([
-      _storage.delete(key: AppConstants.tokenKey),
-      _storage.delete(key: AppConstants.roleKey),
-      _storage.delete(key: AppConstants.usernameKey),
-    ]);
+  // ─── Rétro-compatibilité ──────────────────────────────────────────────────
+
+  /// Sauvegarde depuis l'ancienne API — conservé pour les repositories existants
+  Future<void> saveUserData(LoginResponse response) async {
+    // Ne fait rien ici : la session est sauvegardée par AuthRepository après /api/me
+    // Méthode gardée pour éviter les erreurs de compilation dans les anciens appels
   }
 
-  /// Supprime toutes les données stockées
-  Future<void> clearAll() async {
-    await _storage.deleteAll();
-  }
+  Future<String?> getRole() async => (await getProfile())?.role;
+
+  Future<String?> getUsername() async => (await getProfile())?.email;
+
+  Future<void> clearUserData() => clearSession();
+
+  Future<void> clearAll() => _storage.deleteAll();
 }

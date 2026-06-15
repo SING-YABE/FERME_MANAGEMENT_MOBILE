@@ -1,12 +1,14 @@
+import 'dart:convert';
 import '../models/auth_models.dart';
 import '../services/api_service.dart';
 import '../services/secure_storage_service.dart';
 import '../../core/constants/app_constants.dart';
 
-/// Repository d'authentification
+/// Repository d'authentification.
 ///
-/// Couche d'abstraction entre l'API et l'application
-/// Gère la logique métier liée à l'authentification
+/// Login en deux étapes :
+///   1. POST /login   → obtient le token JWT
+///   2. GET  /api/me  → récupère le profil complet avec permissions effectives
 class AuthRepository {
   final ApiService _apiService;
   final SecureStorageService _storageService;
@@ -17,65 +19,104 @@ class AuthRepository {
   })  : _apiService = apiService ?? ApiService(),
         _storageService = storageService ?? SecureStorageService();
 
-  /// Connecte l'utilisateur
-  ///
-  /// Envoie les identifiants au serveur et stocke le token en cas de succès
-  ///
-  /// Returns [ApiResult<AuthUser>] avec l'utilisateur connecté ou une erreur
-  Future<ApiResult<AuthUser>> login(LoginRequest request) async {
-    // Appel API
-    final result = await _apiService.post(
+  // ─── Login ───────────────────────────────────────────────────────────────
+
+  Future<ApiResult<UserProfile>> login(LoginRequest request) async {
+    // Étape 1 : authentification → récupère le token
+    final loginResult = await _apiService.post(
       AppConstants.loginEndpoint,
       body: request.toJson(),
       includeAuth: false,
     );
 
-    if (!result.isSuccess || result.data == null) {
-      return ApiResult.error(result.error ?? AppConstants.loginErrorMessage);
+    if (!loginResult.isSuccess || loginResult.data == null) {
+      return ApiResult.error(loginResult.error ?? AppConstants.loginErrorMessage);
+    }
+
+    late String token;
+    try {
+      final loginResponse = LoginResponse.fromJson(
+        Map<String, dynamic>.from(loginResult.data as Map),
+      );
+      token = loginResponse.token;
+    } catch (e) {
+      return ApiResult.error('Erreur de parsing login: $e');
+    }
+
+    // Étape 2 : profil complet avec permissions
+    final profileResult = await _apiService.getWithToken(
+      AppConstants.meEndpoint,
+      token: token,
+    );
+
+    if (!profileResult.isSuccess || profileResult.data == null) {
+      return ApiResult.error('Impossible de charger le profil utilisateur');
     }
 
     try {
-      // Parse la réponse
-      final loginResponse = LoginResponse.fromJson(result.data!);
-
-      // Stocke les données utilisateur
-      await _storageService.saveUserData(loginResponse);
-
-      // Retourne l'utilisateur
-      final user = AuthUser(
-        username: loginResponse.username,
-        role: loginResponse.role,
+      final profile = UserProfile.fromJson(
+        Map<String, dynamic>.from(profileResult.data as Map),
       );
-
-      return ApiResult.success(user);
+      await _storageService.saveSession(AuthSession(token: token, profile: profile));
+      return ApiResult.success(profile);
     } catch (e) {
-      return ApiResult.error('Erreur lors du traitement de la réponse: $e');
+      return ApiResult.error('Erreur de parsing profil: $e');
     }
   }
 
-  /// Déconnecte l'utilisateur
-  ///
-  /// Supprime le token et les données utilisateur du stockage
-  Future<void> logout() async {
-    await _storageService.clearUserData();
+  // ─── Rafraîchir le profil ─────────────────────────────────────────────────
+
+  Future<ApiResult<UserProfile>> refreshProfile() async {
+    final result = await _apiService.get(AppConstants.meEndpoint);
+    if (!result.isSuccess || result.data == null) {
+      return ApiResult.error('Impossible de rafraîchir le profil');
+    }
+    try {
+      final profile = UserProfile.fromJson(
+        Map<String, dynamic>.from(result.data as Map),
+      );
+      final session = await _storageService.getSession();
+      if (session != null) {
+        await _storageService.saveSession(
+          AuthSession(token: session.token, profile: profile),
+        );
+      }
+      return ApiResult.success(profile);
+    } catch (e) {
+      return ApiResult.error('Erreur parsing profil: $e');
+    }
   }
 
-  /// Vérifie si l'utilisateur est connecté
-  ///
-  /// Returns true si un token valide existe
+  // ─── Session ─────────────────────────────────────────────────────────────
+
+  Future<void> logout() async => _storageService.clearSession();
+
   Future<bool> isLoggedIn() async {
-    return await _storageService.hasToken();
+    final token = await _storageService.getToken();
+    if (token == null || token.isEmpty) return false;
+    return !_isTokenExpired(token);
   }
 
-  /// Récupère l'utilisateur actuellement connecté
-  ///
-  /// Returns [AuthUser] ou null si aucun utilisateur n'est connecté
-  Future<AuthUser?> getCurrentUser() async {
-    return await _storageService.getCurrentUser();
+  /// Décode le JWT et vérifie si le champ `exp` est dépassé.
+  bool _isTokenExpired(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) return true;
+      // Le payload JWT est en base64url — on ajoute le padding si nécessaire
+      final payload = parts[1];
+      final padded = payload.padRight((payload.length + 3) ~/ 4 * 4, '=');
+      final decoded = utf8.decode(base64Url.decode(padded));
+      final Map<String, dynamic> data = jsonDecode(decoded);
+      final exp = data['exp'];
+      if (exp == null) return false;
+      // `exp` est en secondes Unix
+      return DateTime.fromMillisecondsSinceEpoch(exp * 1000).isBefore(DateTime.now());
+    } catch (_) {
+      return true; // Token malformé → expiré
+    }
   }
 
-  /// Récupère le token actuel
-  Future<String?> getToken() async {
-    return await _storageService.getToken();
-  }
+  Future<UserProfile?> getCurrentProfile() async => _storageService.getProfile();
+
+  Future<String?> getToken() async => _storageService.getToken();
 }

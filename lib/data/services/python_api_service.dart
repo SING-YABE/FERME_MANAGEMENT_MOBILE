@@ -2,21 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import '../../core/constants/app_constants.dart';
-
-/// Résultat API
-class ApiResult<T> {
-  final T? data;
-  final String? error;
-  final bool isSuccess;
-
-  ApiResult.success(this.data)
-      : error = null,
-        isSuccess = true;
-
-  ApiResult.error(this.error)
-      : data = null,
-        isSuccess = false;
-}
+import 'api_result.dart';
+export 'api_result.dart';
 
 /// Service API Python (pour les dépenses)
 class PythonApiService {
@@ -30,10 +17,7 @@ class PythonApiService {
 
   /// Headers par défaut
   Map<String, String> _getHeaders() {
-    return {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    };
+    return {'Content-Type': 'application/json', 'Accept': 'application/json'};
   }
 
   /// GET request
@@ -43,10 +27,7 @@ class PythonApiService {
       final headers = _getHeaders();
 
       final response = await _client
-          .get(
-        Uri.parse(url),
-        headers: headers,
-      )
+          .get(Uri.parse(url), headers: headers)
           .timeout(AppConstants.apiTimeout);
 
       return _handleResponse(response);
@@ -61,19 +42,19 @@ class PythonApiService {
 
   /// POST request
   Future<ApiResult<dynamic>> post(
-      String endpoint, {
-        Map<String, dynamic>? body,
-      }) async {
+    String endpoint, {
+    Map<String, dynamic>? body,
+  }) async {
     try {
       final url = '$baseUrl$endpoint';
       final headers = _getHeaders();
 
       final response = await _client
           .post(
-        Uri.parse(url),
-        headers: headers,
-        body: body != null ? jsonEncode(body) : null,
-      )
+            Uri.parse(url),
+            headers: headers,
+            body: body != null ? jsonEncode(body) : null,
+          )
           .timeout(AppConstants.apiTimeout);
 
       return _handleResponse(response);
